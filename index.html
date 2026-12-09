@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=20261209b" />
+  <link rel="stylesheet" href="styles.css?v=20261209c" />
   <!-- PDF.js (CDN) -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 </head>
@@ -124,6 +124,10 @@
         <button class="tool-pill" data-tool="crossword_answer" type="button">
           <span class="hotspot-preview hotspot-preview--cw">가</span>
           가로세로 낱말
+        </button>
+        <button class="tool-pill" data-tool="circle_answer" type="button">
+          <span class="hotspot-preview hotspot-preview--circle">○</span>
+          ○표 정답
         </button>
       </div>
 
@@ -281,6 +285,7 @@
               <option value="jump_area">투명 버튼 (차례 영역 이동)</option>
               <option value="line_answer">선 잇기 정답 (점 ↔ 점 연결)</option>
               <option value="crossword_answer">가로/세로 낱말 (투명 배경)</option>
+              <option value="circle_answer">○표 정답 (투명 버튼 → ○ 표시)</option>
             </select>
           </div>
 
@@ -364,6 +369,27 @@
             </div>
             <div class="answer-size-hint" id="lineCoordsHint">
               ? 버튼과 동그라미(●) 끝점을 각각 드래그해 점에 맞추세요.
+            </div>
+          </div>
+
+          <!-- Circle Answer Settings -->
+          <div id="circleSettingsGroup" class="sub-settings-group" hidden>
+            <div class="form-field">
+              <label for="propCircleColor">○ 표시 색상</label>
+              <div class="color-row">
+                <input id="propCircleColor" type="color" value="#ef4444" />
+                <button class="swatch-btn" type="button" data-circle-color="#ef4444" style="background:#ef4444;" title="빨강"></button>
+                <button class="swatch-btn" type="button" data-circle-color="#2563eb" style="background:#2563eb;" title="파랑"></button>
+                <button class="swatch-btn" type="button" data-circle-color="#16a34a" style="background:#16a34a;" title="초록"></button>
+                <button class="swatch-btn" type="button" data-circle-color="#9333ea" style="background:#9333ea;" title="보라"></button>
+              </div>
+            </div>
+            <div class="form-field">
+              <label for="propCircleWidth">○ 선 굵기 (<span id="propCircleWidthVal">4</span>px)</label>
+              <input id="propCircleWidth" type="range" min="2" max="8" step="1" value="4" />
+            </div>
+            <div class="answer-size-hint" id="circleBoxSizeLabel">
+              영역 크기: 가로 11% × 세로 4.5% (모서리 ↘ 드래그로 조절)
             </div>
           </div>
 
@@ -533,6 +559,6 @@
 
   <script src="firebase-config.js"></script>
   <script src="sample-data.js"></script>
-  <script type="module" src="app.js?v=20261209b"></script>
+  <script type="module" src="app.js?v=20261209c"></script>
 </body>
 </html>

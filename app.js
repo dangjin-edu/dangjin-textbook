@@ -185,6 +185,11 @@ const el = {
   propLineWidth: document.getElementById('propLineWidth'),
   propLineWidthVal: document.getElementById('propLineWidthVal'),
   lineCoordsHint: document.getElementById('lineCoordsHint'),
+  circleSettingsGroup: document.getElementById('circleSettingsGroup'),
+  propCircleColor: document.getElementById('propCircleColor'),
+  propCircleWidth: document.getElementById('propCircleWidth'),
+  propCircleWidthVal: document.getElementById('propCircleWidthVal'),
+  circleBoxSizeLabel: document.getElementById('circleBoxSizeLabel'),
   crosswordSettingsGroup: document.getElementById('crosswordSettingsGroup'),
   propCwDirection: document.getElementById('propCwDirection'),
   cwGridShapeBadge: document.getElementById('cwGridShapeBadge'),
@@ -410,6 +415,8 @@ function selectTool(tool) {
     el.editorHint.textContent = '선 잇기 시작점(?)을 놓을 위치를 클릭하세요.';
   } else if (state.activeTool === 'crossword_answer') {
     el.editorHint.textContent = '가로/세로 낱말 칸을 놓을 위치를 클릭하세요.';
+  } else if (state.activeTool === 'circle_answer') {
+    el.editorHint.textContent = '페이지에서 ○표 할 낱말 위에 투명 버튼을 놓을 위치를 클릭하세요.';
   } else {
     el.editorHint.textContent =
       '도구 선택 후 페이지를 클릭하세요. 기존 버튼은 클릭해 편집하거나 드래그로 이동합니다.';
@@ -460,8 +467,9 @@ function syncInspectorForm(hs) {
   const isJumpArea = hs.type === 'jump_area';
   const isLine = hs.type === 'line_answer';
   const isCrossword = hs.type === 'crossword_answer';
+  const isCircle = hs.type === 'circle_answer';
 
-  el.urlFieldGroup.hidden = isAnswer || isPageNav || isLine || isCrossword;
+  el.urlFieldGroup.hidden = isAnswer || isPageNav || isLine || isCrossword || isCircle;
   el.noteFieldGroup.hidden = !isArticle;
   el.answerFieldGroup.hidden = !isAnswer && !isCrossword;
   el.propAnswerLabel.textContent = isCrossword
@@ -475,8 +483,9 @@ function syncInspectorForm(hs) {
   el.targetPageGroup.hidden = !isPageNav;
   el.jumpSizeGroup.hidden = !isJumpArea;
   el.lineSettingsGroup.hidden = !isLine;
+  el.circleSettingsGroup.hidden = !isCircle;
   el.crosswordSettingsGroup.hidden = !isCrossword;
-  el.sizeFieldGroup.hidden = isJumpArea || isCrossword;
+  el.sizeFieldGroup.hidden = isJumpArea || isCrossword || isCircle;
   el.propUrlLabel.textContent = hs.type === 'video' ? '유튜브 / 영상 URL' : '신문기사 / 웹페이지 URL';
 
   if (isJumpArea) {
@@ -486,6 +495,12 @@ function syncInspectorForm(hs) {
     el.propLineColor.value = hs.lineColor || '#ef4444';
     el.propLineWidth.value = String(hs.lineWidth || 4);
     el.propLineWidthVal.textContent = String(hs.lineWidth || 4);
+  }
+  if (isCircle) {
+    el.propCircleColor.value = hs.circleColor || '#ef4444';
+    el.propCircleWidth.value = String(hs.circleWidth || 4);
+    el.propCircleWidthVal.textContent = String(hs.circleWidth || 4);
+    el.circleBoxSizeLabel.textContent = `영역 크기: 가로 ${Number(hs.boxWidth || 11).toFixed(1)}% × 세로 ${Number(hs.boxHeight || 4.5).toFixed(1)}% (모서리 ↘ 드래그로 조절)`;
   }
   if (isCrossword) {
     el.propCwDirection.value = hs.direction === 'vertical' ? 'vertical' : 'horizontal';
@@ -573,6 +588,32 @@ function buildJumpAreaBox(hs, isEditorPreview) {
     const handle = document.createElement('div');
     handle.className = 'resize-handle';
     handle.title = '드래그하여 투명 버튼 크기 조절';
+    handle.textContent = '↘';
+    box.appendChild(handle);
+  }
+  return box;
+}
+
+function buildCircleAnswerBox(hs, isEditorPreview, isRevealed) {
+  const box = document.createElement('div');
+  box.className = 'circle-answer-box';
+  if (isEditorPreview) box.classList.add('is-editor-preview');
+  if (isRevealed) box.classList.add('is-revealed');
+  box.title = isEditorPreview
+    ? '드래그로 이동, 모서리 ↘ 핸들로 낱말 크기에 맞게 조절'
+    : '누르면 ○ 표시가 나타나거나 사라집니다';
+
+  const ring = document.createElement('span');
+  ring.className = 'circle-answer-ring';
+  ring.setAttribute('aria-hidden', 'true');
+  ring.style.setProperty('--circle-color', hs.circleColor || '#ef4444');
+  ring.style.setProperty('--circle-w', `${hs.circleWidth || 4}px`);
+  box.appendChild(ring);
+
+  if (isEditorPreview) {
+    const handle = document.createElement('div');
+    handle.className = 'resize-handle';
+    handle.title = '드래그하여 ○표 크기 조절';
     handle.textContent = '↘';
     box.appendChild(handle);
   }
@@ -1135,13 +1176,20 @@ function createHotspotNode(hs, overlayEl, svgEl) {
   node.dataset.id = hs.id;
 
   const answerKind = getEffectiveAnswerKind(hs);
-  const isRevealed = state.mode === 'viewer' && (hs.type === 'answer' || hs.type === 'crossword_answer') && state.revealedAnswers.has(hs.id);
+  const isRevealed = state.mode === 'viewer' && (hs.type === 'answer' || hs.type === 'crossword_answer' || hs.type === 'circle_answer') && state.revealedAnswers.has(hs.id);
 
   if (hs.type === 'jump_area') {
     node.classList.add('is-jump-area');
     node.style.width = `${hs.boxWidth || 38}%`;
     node.style.height = `${hs.boxHeight || 6}%`;
     const box = buildJumpAreaBox(hs, state.mode === 'editor');
+    node.appendChild(box);
+    attachHotspotEvents(node, box, hs, overlayEl, svgEl);
+  } else if (hs.type === 'circle_answer') {
+    node.classList.add('is-circle-answer');
+    node.style.width = `${hs.boxWidth || 11}%`;
+    node.style.height = `${hs.boxHeight || 4.5}%`;
+    const box = buildCircleAnswerBox(hs, state.mode === 'editor', isRevealed);
     node.appendChild(box);
     attachHotspotEvents(node, box, hs, overlayEl, svgEl);
   } else if (hs.type === 'crossword_answer' && (state.mode === 'editor' || isRevealed)) {
@@ -1388,11 +1436,11 @@ function attachHotspotEvents(node, triggerEl, hs, overlayEl, svgEl) {
   let startClientY = 0;
   let startX = hs.x;
   let startY = hs.y;
-  const isBoxResize = hs.type === 'jump_area' || hs.type === 'crossword_answer';
+  const isBoxResize = hs.type === 'jump_area' || hs.type === 'crossword_answer' || hs.type === 'circle_answer';
   let startWidthPct = isBoxResize
-    ? (hs.boxWidth || (hs.type === 'crossword_answer' ? 24 : 38))
+    ? (hs.boxWidth || (hs.type === 'crossword_answer' ? 24 : hs.type === 'circle_answer' ? 11 : 38))
     : (hs.answerWidth || 30);
-  let startHeightPct = hs.boxHeight || 6.5;
+  let startHeightPct = hs.boxHeight || (hs.type === 'circle_answer' ? 4.5 : 6.5);
   let startLeftPct = hs.x - startWidthPct / 2;
   let startTopPct = hs.y - startHeightPct / 2;
 
@@ -1413,9 +1461,9 @@ function attachHotspotEvents(node, triggerEl, hs, overlayEl, svgEl) {
       startClientX = e.clientX;
       startClientY = e.clientY;
       startWidthPct = isBoxResize
-        ? (hs.boxWidth || (hs.type === 'crossword_answer' ? 24 : 38))
+        ? (hs.boxWidth || (hs.type === 'crossword_answer' ? 24 : hs.type === 'circle_answer' ? 11 : 38))
         : (hs.answerWidth || 30);
-      startHeightPct = hs.boxHeight || 6.5;
+      startHeightPct = hs.boxHeight || (hs.type === 'circle_answer' ? 4.5 : 6.5);
       startLeftPct = hs.x - startWidthPct / 2;
       startTopPct = hs.y - startHeightPct / 2;
 
@@ -1451,15 +1499,21 @@ function attachHotspotEvents(node, triggerEl, hs, overlayEl, svgEl) {
         const deltaXPct = ((ev.clientX - startClientX) / overlayRect.width) * 100 * 2;
         if (isBoxResize) {
           const deltaYPct = ((ev.clientY - startClientY) / overlayRect.height) * 100 * 2;
-          const nextW = Math.min(95, Math.max(4, startWidthPct + deltaXPct));
-          const nextH = Math.min(95, Math.max(2.5, startHeightPct + deltaYPct));
+          const minW = hs.type === 'circle_answer' ? 3 : 4;
+          const minH = hs.type === 'circle_answer' ? 2.2 : 2.5;
+          const nextW = Math.min(95, Math.max(minW, startWidthPct + deltaXPct));
+          const nextH = Math.min(95, Math.max(minH, startHeightPct + deltaYPct));
           hs.boxWidth = Number(nextW.toFixed(1));
           hs.boxHeight = Number(nextH.toFixed(1));
           node.style.width = `${hs.boxWidth}%`;
           node.style.height = `${hs.boxHeight}%`;
           moved = true;
           if (state.selectedId === hs.id) {
-            el.jumpBoxSizeLabel.textContent = `크기: 가로 ${Math.round(hs.boxWidth)}% × 세로 ${Math.round(hs.boxHeight)}% (모서리 ↘ 드래그로 조절)`;
+            if (hs.type === 'circle_answer') {
+              el.circleBoxSizeLabel.textContent = `영역 크기: 가로 ${hs.boxWidth.toFixed(1)}% × 세로 ${hs.boxHeight.toFixed(1)}% (모서리 ↘ 드래그로 조절)`;
+            } else {
+              el.jumpBoxSizeLabel.textContent = `크기: 가로 ${Math.round(hs.boxWidth)}% × 세로 ${Math.round(hs.boxHeight)}% (모서리 ↘ 드래그로 조절)`;
+            }
           }
         } else {
           const nextWidth = Math.min(90, Math.max(10, startWidthPct + deltaXPct));
@@ -1598,7 +1652,7 @@ function attachHotspotEvents(node, triggerEl, hs, overlayEl, svgEl) {
 }
 
 function activateHotspot(hs) {
-  if (hs.type === 'answer' || hs.type === 'line_answer' || hs.type === 'crossword_answer') {
+  if (hs.type === 'answer' || hs.type === 'line_answer' || hs.type === 'crossword_answer' || hs.type === 'circle_answer') {
     if (hs.type === 'answer' && hs.answerStyle === 'modal') {
       openAnswerModal(hs);
       return;
@@ -2630,6 +2684,7 @@ function handleOverlayClick(e, overlayEl) {
   const isJumpArea = tool === 'jump_area';
   const isLine = tool === 'line_answer';
   const isCrossword = tool === 'crossword_answer';
+  const isCircle = tool === 'circle_answer';
 
   const newHotspot = {
     id: `hs-${Date.now()}`,
@@ -2653,17 +2708,21 @@ function handleOverlayClick(e, overlayEl) {
                   ? '선 잇기'
                   : isCrossword
                     ? '가로세로 낱말'
-                    : '정답 확인',
+                    : isCircle
+                      ? '○표 정답'
+                      : '정답 확인',
     targetPage: isToc ? 2 : isJumpArea ? 6 : undefined,
-    boxWidth: isJumpArea ? 38 : isCrossword ? 24 : undefined,
-    boxHeight: isJumpArea ? 6 : isCrossword ? 6.5 : undefined,
+    boxWidth: isJumpArea ? 38 : isCrossword ? 24 : isCircle ? 11 : undefined,
+    boxHeight: isJumpArea ? 6 : isCrossword ? 6.5 : isCircle ? 4.5 : undefined,
     endX: isLine ? Number(Math.min(92, x + 22).toFixed(1)) : undefined,
     endY: isLine ? y : undefined,
     lineColor: isLine ? '#ef4444' : undefined,
     lineWidth: isLine ? 4 : undefined,
+    circleColor: isCircle ? '#ef4444' : undefined,
+    circleWidth: isCircle ? 4 : undefined,
     direction: isCrossword ? 'horizontal' : undefined,
     textColor: isCrossword ? '#dc2626' : undefined,
-    url: isAnswer || isToc || isJumpArea || isLine || isCrossword ? '' : 'https://',
+    url: isAnswer || isToc || isJumpArea || isLine || isCrossword || isCircle ? '' : 'https://',
     note: '',
     answer: tool === 'answer_text' ? '정답' : isCrossword ? '당진시' : '',
     answerImage: '',
@@ -2688,7 +2747,9 @@ function handleOverlayClick(e, overlayEl) {
             ? '선 잇기가 배치되었습니다. ? 버튼과 동그라미(●) 끝점을 각각 점에 맞추세요.'
             : isCrossword
               ? '가로/세로 낱말이 배치되었습니다. 정답 낱말과 방향(가로/세로)을 고르고 ↘로 칸 크기에 맞추세요.'
-              : '버튼이 배치되었습니다. 오른쪽 패널에서 내용을 편집하세요.'
+              : isCircle
+                ? '○표 정답 투명 버튼이 배치되었습니다. 낱말 위에 올리고 ↘ 드래그로 크기를 맞추세요.'
+                : '버튼이 배치되었습니다. 오른쪽 패널에서 내용을 편집하세요.'
   );
 }
 
@@ -3243,6 +3304,13 @@ function bindInspectorEvents() {
         if (!hs.textColor) hs.textColor = '#dc2626';
         if (!hs.answer || hs.answer === '정답') hs.answer = '당진시';
         delete hs.answerKind;
+      } else if (val === 'circle_answer') {
+        hs.type = 'circle_answer';
+        if (!hs.boxWidth) hs.boxWidth = 11;
+        if (!hs.boxHeight) hs.boxHeight = 4.5;
+        if (!hs.circleColor) hs.circleColor = '#ef4444';
+        if (!hs.circleWidth) hs.circleWidth = 4;
+        delete hs.answerKind;
       } else {
         hs.type = val;
         delete hs.answerKind;
@@ -3285,6 +3353,12 @@ function bindInspectorEvents() {
   el.propLineWidth.addEventListener('input', () => updateSelected((hs) => { hs.lineWidth = Number(el.propLineWidth.value); }));
   document.querySelectorAll('[data-line-color]').forEach((btn) => {
     btn.addEventListener('click', () => updateSelected((hs) => { hs.lineColor = btn.dataset.lineColor; }));
+  });
+
+  el.propCircleColor.addEventListener('input', () => updateSelected((hs) => { hs.circleColor = el.propCircleColor.value; }));
+  el.propCircleWidth.addEventListener('input', () => updateSelected((hs) => { hs.circleWidth = Number(el.propCircleWidth.value); }));
+  document.querySelectorAll('[data-circle-color]').forEach((btn) => {
+    btn.addEventListener('click', () => updateSelected((hs) => { hs.circleColor = btn.dataset.circleColor; }));
   });
 
   el.propCwDirection.addEventListener('change', () => {
@@ -3364,6 +3438,10 @@ function bindInspectorEvents() {
     }
     if (hs.type === 'line_answer') {
       showToast('관찰자 모드에서 ?를 누르면 시작점과 끝점 사이에 선이 그려집니다.');
+      return;
+    }
+    if (hs.type === 'circle_answer') {
+      showToast('관찰자 모드에서 해당 낱말 영역을 누르면 ○ 표시가 나타납니다.');
       return;
     }
     activateHotspot(hs);
@@ -3601,7 +3679,7 @@ function bindEvents() {
 
   el.revealAllAnswersBtn.addEventListener('click', () => {
     const { leftPage, rightPage } = getVisiblePages();
-    const isAnswerType = (t) => t === 'answer' || t === 'line_answer' || t === 'crossword_answer';
+    const isAnswerType = (t) => t === 'answer' || t === 'line_answer' || t === 'crossword_answer' || t === 'circle_answer';
     const visibleAnswerIds = state.hotspots
       .filter((h) => isAnswerType(h.type) && (h.page === leftPage || h.page === rightPage))
       .map((h) => h.id);
