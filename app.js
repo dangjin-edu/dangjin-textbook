@@ -76,6 +76,7 @@ const el = {
   editorToolbar: document.getElementById('editorToolbar'),
   pdfPathInput: document.getElementById('pdfPathInput'),
   applyPdfPathBtn: document.getElementById('applyPdfPathBtn'),
+  clearAllHotspotsBtn: document.getElementById('clearAllHotspotsBtn'),
   editorHint: document.getElementById('editorHint'),
   toolPills: Array.from(document.querySelectorAll('.tool-pill[data-tool]')),
   tocDrawer: document.getElementById('tocDrawer'),
@@ -3403,6 +3404,26 @@ function bindEvents() {
     goToIndex(0);
     showToast('기본 시안으로 초기화했습니다.');
   });
+
+  if (el.clearAllHotspotsBtn) {
+    el.clearAllHotspotsBtn.addEventListener('click', () => {
+      const count = state.hotspots.length;
+      if (count === 0) {
+        showToast('삭제할 단추가 없습니다.');
+        return;
+      }
+      const ok = window.confirm(
+        `현재 교과서에 배치된 모든 단추(${count}개)를 삭제하시겠습니까?\n(현재 PDF와 목차는 유지되며, 이어서 "클라우드 저장"을 눌러야 모든 사용자에게 반영됩니다.)`
+      );
+      if (!ok) return;
+      state.hotspots = [];
+      state.revealedAnswers.clear();
+      selectHotspot(null);
+      persistState();
+      renderSpread();
+      showToast(`배치된 단추 ${count}개를 모두 삭제했습니다. 상단의 "클라우드 저장"을 눌러 반영하세요.`);
+    });
+  }
 
   el.prevSpreadBtn.addEventListener('click', () => stepSpread(-1));
   el.nextSpreadBtn.addEventListener('click', () => stepSpread(1));

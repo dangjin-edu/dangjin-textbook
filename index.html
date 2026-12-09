@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=20261118c" />
+  <link rel="stylesheet" href="styles.css?v=20261209a" />
   <!-- PDF.js (CDN) -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 </head>
@@ -145,6 +145,14 @@
           title="GitHub 저장소 books 폴더에 올린 PDF 경로"
         />
         <button id="applyPdfPathBtn" class="btn btn--ghost" type="button">적용</button>
+        <button
+          id="clearAllHotspotsBtn"
+          class="btn btn--danger"
+          type="button"
+          title="현재 교과서에 배치된 모든 단추(정답·영상·기사·차례·투명·선잇기·낱말)를 한 번에 삭제"
+        >
+          단추 전체 삭제
+        </button>
       </div>
 
       <div class="editor-toolbar__hint" id="editorHint">
@@ -523,6 +531,6 @@
 
   <script src="firebase-config.js"></script>
   <script src="sample-data.js"></script>
-  <script type="module" src="app.js?v=20261118c"></script>
+  <script type="module" src="app.js?v=20261209a"></script>
 </body>
 </html>
