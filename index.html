@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=20261209a" />
+  <link rel="stylesheet" href="styles.css?v=20261209b" />
   <!-- PDF.js (CDN) -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 </head>
@@ -221,6 +221,7 @@
                 <div class="page-surface" id="leftPageSurface">
                   <canvas id="leftCanvas" class="page-canvas"></canvas>
                   <div id="leftSamplePage" class="sample-page-layer"></div>
+                  <div id="leftQrLayer" class="qr-link-layer" data-side="left"></div>
                   <svg id="leftLineSvg" class="line-svg-layer" viewBox="0 0 100 100" preserveAspectRatio="none"></svg>
                   <svg id="leftInkSvg" class="ink-svg-layer" viewBox="0 0 1000 1320" preserveAspectRatio="none"></svg>
                   <div id="leftOverlay" class="hotspot-overlay" data-side="left"></div>
@@ -238,6 +239,7 @@
                 <div class="page-surface" id="rightPageSurface">
                   <canvas id="rightCanvas" class="page-canvas"></canvas>
                   <div id="rightSamplePage" class="sample-page-layer"></div>
+                  <div id="rightQrLayer" class="qr-link-layer" data-side="right"></div>
                   <svg id="rightLineSvg" class="line-svg-layer" viewBox="0 0 100 100" preserveAspectRatio="none"></svg>
                   <svg id="rightInkSvg" class="ink-svg-layer" viewBox="0 0 1000 1320" preserveAspectRatio="none"></svg>
                   <div id="rightOverlay" class="hotspot-overlay" data-side="right"></div>
@@ -531,6 +533,6 @@
 
   <script src="firebase-config.js"></script>
   <script src="sample-data.js"></script>
-  <script type="module" src="app.js?v=20261209a"></script>
+  <script type="module" src="app.js?v=20261209b"></script>
 </body>
 </html>

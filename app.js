@@ -31,6 +31,7 @@ const state = {
   allowSampleFallback: false,
   pdfUrl: '',
   pdfDoc: null,
+  qrLinks: [],
   pageAspectRatio: 1 / 1.32,
   hotspots: [],
   tocItems: [],
@@ -106,6 +107,8 @@ const el = {
   rightCanvas: document.getElementById('rightCanvas'),
   leftSamplePage: document.getElementById('leftSamplePage'),
   rightSamplePage: document.getElementById('rightSamplePage'),
+  leftQrLayer: document.getElementById('leftQrLayer'),
+  rightQrLayer: document.getElementById('rightQrLayer'),
   leftLineSvg: document.getElementById('leftLineSvg'),
   rightLineSvg: document.getElementById('rightLineSvg'),
   leftInkSvg: document.getElementById('leftInkSvg'),
@@ -1926,11 +1929,112 @@ function bindInkEvents(svgEl, getPageNum) {
   });
 }
 
+function sanitizeExternalUrl(rawUrl) {
+  try {
+    const parsed = new URL(String(rawUrl || '').trim());
+    if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+      return parsed.href;
+    }
+  } catch {
+    // Ignore malformed URL
+  }
+  return '';
+}
+
+function getQrJsonUrl(pdfUrl) {
+  const clean = String(pdfUrl || '').split('#')[0].split('?')[0].trim();
+  if (!/\.pdf$/i.test(clean)) return '';
+  return `${clean.replace(/\.pdf$/i, '.qr.json')}?v=20261209b`;
+}
+
+async function loadQrLinksForPdf(pdfUrl) {
+  const qrUrl = getQrJsonUrl(pdfUrl);
+  if (!qrUrl) {
+    state.qrLinks = [];
+    renderQrLayers();
+    return;
+  }
+  const reqBookId = state.bookId;
+  try {
+    const res = await fetch(qrUrl, { cache: 'no-cache' });
+    if (!res.ok) {
+      if (state.bookId === reqBookId) {
+        state.qrLinks = [];
+        renderQrLayers();
+      }
+      return;
+    }
+    const data = await res.json();
+    if (state.bookId !== reqBookId) return;
+    const items = Array.isArray(data && data.items) ? data.items : [];
+    state.qrLinks = items
+      .map((item) => {
+        const href = sanitizeExternalUrl(item && item.url);
+        const page = Number(item && item.page);
+        const x = Number(item && item.x);
+        const y = Number(item && item.y);
+        const w = Number(item && item.w);
+        const h = Number(item && item.h);
+        if (!href || !Number.isFinite(page) || page < 1) return null;
+        if (![x, y, w, h].every(Number.isFinite) || w <= 0 || h <= 0) return null;
+        return { page, x, y, w, h, url: href };
+      })
+      .filter(Boolean);
+    renderQrLayers();
+  } catch {
+    if (state.bookId === reqBookId) {
+      state.qrLinks = [];
+      renderQrLayers();
+    }
+  }
+}
+
+function renderQrLayer(layerEl, pageNum) {
+  if (!layerEl) return;
+  layerEl.innerHTML = '';
+  if (!pageNum || !state.pdfDoc || !Array.isArray(state.qrLinks) || state.qrLinks.length === 0) {
+    return;
+  }
+  const matches = state.qrLinks.filter((item) => item.page === pageNum);
+  matches.forEach((item) => {
+    const link = document.createElement('a');
+    link.className = 'qr-hitbox';
+    link.href = item.url;
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+    link.style.left = `${item.x}%`;
+    link.style.top = `${item.y}%`;
+    link.style.width = `${item.w}%`;
+    link.style.height = `${item.h}%`;
+    let host = item.url;
+    try {
+      host = new URL(item.url).hostname;
+    } catch {
+      // Fallback to raw url
+    }
+    link.title = `QR 코드 링크 열기: ${host}`;
+    link.setAttribute('aria-label', `QR 코드 링크 열기 (${host})`);
+    const badge = document.createElement('span');
+    badge.className = 'qr-hitbox__badge';
+    badge.setAttribute('aria-hidden', 'true');
+    badge.textContent = '🔗 열기';
+    link.appendChild(badge);
+    layerEl.appendChild(link);
+  });
+}
+
+function renderQrLayers() {
+  const { leftPage, rightPage } = getVisiblePages();
+  renderQrLayer(el.leftQrLayer, leftPage);
+  renderQrLayer(el.rightQrLayer, rightPage);
+}
+
 function renderHotspots() {
   clearAllAlignGuides();
   const { leftPage, rightPage } = getVisiblePages();
   renderOverlay(el.leftOverlay, leftPage, el.leftLineSvg);
   renderOverlay(el.rightOverlay, rightPage, el.rightLineSvg);
+  renderQrLayers();
   renderInkLayer(el.leftInkSvg, leftPage);
   renderInkLayer(el.rightInkSvg, rightPage);
   renderThumbnails();
@@ -2383,7 +2487,7 @@ function setupStagePanning() {
     if (state.zoom <= 1) return;
     if (state.activeTool) return;
     if (e.button !== 0) return;
-    if (e.target.closest('.hotspot-node, .resize-handle, .page-delete-btn, .side-nav-btn')) return;
+    if (e.target.closest('.hotspot-node, .qr-hitbox, .resize-handle, .page-delete-btn, .side-nav-btn')) return;
 
     const startClientX = e.clientX;
     const startClientY = e.clientY;
@@ -2646,6 +2750,7 @@ async function loadPdfFromUrl(url, preserveActivePages = true) {
   try {
     const doc = await window.pdfjsLib.getDocument(url).promise;
     await applyLoadedPdfDoc(doc, null, preserveActivePages);
+    void loadQrLinksForPdf(url);
     return true;
   } catch (err) {
     console.warn('PDF URL load failed:', url, err);
@@ -2676,6 +2781,8 @@ async function handlePdfUpload(file) {
       el.pdfPathInput.value = state.pdfUrl;
     }
 
+    state.qrLinks = [];
+    renderQrLayers();
     await applyLoadedPdfDoc(doc, file.name.replace(/\.pdf$/i, ''), false);
     persistState();
     showToast(`"${state.bookTitle}" (${state.totalRawPages}쪽) 로드 완료!`);
@@ -2774,6 +2881,8 @@ async function switchTextbook(nextBookId) {
   state.bookId = cleanId;
   state.pdfDoc = null;
   state.pdfUrl = '';
+  state.qrLinks = [];
+  renderQrLayers();
   state.hotspots = [];
   state.tocItems = [];
   state.revealedAnswers.clear();
@@ -2800,6 +2909,8 @@ async function handleViewerLocalPdfUpload(file) {
     const buffer = await file.arrayBuffer();
     const doc = await window.pdfjsLib.getDocument({ data: buffer }).promise;
     state.pdfUrl = '';
+    state.qrLinks = [];
+    renderQrLayers();
     state.hotspots = [];
     state.tocItems = [];
     state.revealedAnswers.clear();
@@ -2837,6 +2948,8 @@ async function handleCreateNewBookSlot() {
   state.bookId = cleanId;
   state.pdfDoc = null;
   state.pdfUrl = `./books/${cleanId}.pdf`;
+  state.qrLinks = [];
+  renderQrLayers();
   state.bookTitle = cleanTitle;
   state.hotspots = [];
   state.tocItems = [];
@@ -2921,6 +3034,7 @@ async function loadFromCloud() {
       const specDoc = await speculativeDocPromise;
       if (specDoc) {
         await applyLoadedPdfDoc(specDoc, null, preserveActivePages);
+        void loadQrLinksForPdf(targetUrl);
         return true;
       }
     }
@@ -3392,6 +3506,8 @@ function bindEvents() {
     state.allowSampleFallback = true;
     state.pdfDoc = null;
     state.pdfUrl = '';
+    state.qrLinks = [];
+    renderQrLayers();
     el.pdfPathInput.value = '';
     state.pageAspectRatio = 1 / 1.32;
     state.totalRawPages = window.TEXTBOOK_SAMPLE.totalPages;

@@ -985,13 +985,78 @@ body {
 
 .app-shell.is-ink-active .hotspot-overlay,
 .app-shell.is-ink-active .hotspot-node,
-.app-shell.is-ink-active .line-hit-area {
+.app-shell.is-ink-active .line-hit-area,
+.app-shell.is-ink-active .qr-link-layer,
+.app-shell.is-ink-active .qr-hitbox {
   pointer-events: none !important;
 }
 
 .ink-stroke--highlighter {
   mix-blend-mode: multiply;
   opacity: 0.38;
+}
+
+/* Auto-extracted QR Code Direct Link Layer (isolated from editor hotspots) */
+.qr-link-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  pointer-events: none;
+}
+
+.app-shell.is-editor .qr-link-layer,
+.app-shell.is-editor .qr-hitbox {
+  pointer-events: none !important;
+}
+
+.qr-hitbox {
+  position: absolute;
+  display: block;
+  pointer-events: auto;
+  cursor: pointer;
+  border-radius: 6px;
+  text-decoration: none;
+  border: 2px solid transparent;
+  transition: background-color 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.qr-hitbox__badge {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 4px);
+  transform: translateX(-50%) translateY(2px);
+  background: rgba(30, 64, 175, 0.94);
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.2;
+  padding: 3px 7px;
+  border-radius: 999px;
+  white-space: nowrap;
+  box-shadow: 0 3px 10px rgba(15, 23, 42, 0.25);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.15s ease, transform 0.15s ease;
+}
+
+.qr-hitbox:hover,
+.qr-hitbox:focus-visible {
+  outline: none;
+  border-color: rgba(37, 99, 235, 0.85);
+  background: rgba(59, 130, 246, 0.12);
+  box-shadow: 0 4px 14px rgba(37, 99, 235, 0.24);
+}
+
+.qr-hitbox:hover .qr-hitbox__badge,
+.qr-hitbox:focus-visible .qr-hitbox__badge {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0);
+}
+
+@media (hover: none) {
+  .qr-hitbox {
+    border: 1.5px dashed rgba(37, 99, 235, 0.45);
+  }
 }
 
 /* Interactive Hotspot Overlay */

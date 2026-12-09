@@ -1,0 +1,62 @@
+{
+  "source": "books/dangjin.pdf",
+  "totalPages": 68,
+  "items": [
+    {
+      "page": 16,
+      "x": 80.49,
+      "y": 57.64,
+      "w": 7.52,
+      "h": 5.55,
+      "url": "https://m.site.naver.com/2lUOY"
+    },
+    {
+      "page": 26,
+      "x": 75.31,
+      "y": 53.05,
+      "w": 6.75,
+      "h": 4.94,
+      "url": "https://q.me-qr.com/ruq9dhgj"
+    },
+    {
+      "page": 29,
+      "x": 81.31,
+      "y": 84.45,
+      "w": 6.8,
+      "h": 5.04,
+      "url": "https://q.me-qr.com/dspye1vf"
+    },
+    {
+      "page": 31,
+      "x": 81.02,
+      "y": 79.39,
+      "w": 9.36,
+      "h": 6.85,
+      "url": "https://q.me-qr.com/rfcu6ilu"
+    },
+    {
+      "page": 52,
+      "x": 79.43,
+      "y": 84.48,
+      "w": 9.36,
+      "h": 6.85,
+      "url": "https://q.me-qr.com/stxfn2fw"
+    },
+    {
+      "page": 54,
+      "x": 79.43,
+      "y": 87.08,
+      "w": 9.36,
+      "h": 6.85,
+      "url": "https://q.me-qr.com/8aurkjfg"
+    },
+    {
+      "page": 55,
+      "x": 11.16,
+      "y": 87.05,
+      "w": 9.31,
+      "h": 6.85,
+      "url": "https://q.me-qr.com/sqobpe7h"
+    }
+  ]
+}
