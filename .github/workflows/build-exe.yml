@@ -1,0 +1,23 @@
+name: Build Portable USB EXE
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build-exe:
+    runs-on: windows-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Build portable USB .exe
+        shell: powershell
+        run: |
+          powershell -ExecutionPolicy Bypass -File .\desktop-exe\build-usb-exe.ps1
+
+      - name: Upload portable EXE artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: dangjin-textbook-usb-exe
+          path: dist/*.exe
+          if-no-files-found: error
