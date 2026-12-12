@@ -1998,7 +1998,7 @@ function sanitizeExternalUrl(rawUrl) {
 function getQrJsonUrl(pdfUrl) {
   const clean = String(pdfUrl || '').split('#')[0].split('?')[0].trim();
   if (!/\.pdf$/i.test(clean)) return '';
-  return `${clean.replace(/\.pdf$/i, '.qr.json')}?v=20261209b`;
+  return `${clean.replace(/\.pdf$/i, '.qr.json')}?v=20261212a`;
 }
 
 async function loadQrLinksForPdf(pdfUrl) {
