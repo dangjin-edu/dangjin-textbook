@@ -35,7 +35,23 @@ namespace DangjinTextbookLauncher
     internal static class Program
     {
         private const string WebView2Version = "1.0.4370.26";
-        private const string AppTitle = "우리 고장 당진 e교과서";
+        private const string DefaultAppTitle = "우리 고장 당진 e교과서";
+
+        private static string GetWindowTitle()
+        {
+            try
+            {
+                string name = Path.GetFileNameWithoutExtension(Application.ExecutablePath);
+                if (!string.IsNullOrEmpty(name))
+                {
+                    return name;
+                }
+            }
+            catch
+            {
+            }
+            return DefaultAppTitle;
+        }
 
         [STAThread]
         private static int Main(string[] args)
@@ -44,6 +60,7 @@ namespace DangjinTextbookLauncher
 
             int servePort;
             bool serveOnly = TryParseServeOnly(args, out servePort);
+            string appTitle = DefaultAppTitle;
 
             EmbeddedHttpServer server = null;
             try
@@ -69,12 +86,13 @@ namespace DangjinTextbookLauncher
 
                 Application.EnableVisualStyles();
                 Application.SetCompatibleTextRenderingDefault(false);
+                appTitle = GetWindowTitle();
 
                 string wv2Dir = PrepareWebView2Assemblies();
                 Exception webViewError = null;
                 try
                 {
-                    WebViewHostRunner.Run(server.BaseUrl, AppTitle, wv2Dir);
+                    WebViewHostRunner.Run(server.BaseUrl, appTitle, wv2Dir);
                 }
                 catch (Exception ex)
                 {
@@ -83,7 +101,7 @@ namespace DangjinTextbookLauncher
 
                 if (webViewError != null)
                 {
-                    RunFallbackBrowser(server.BaseUrl, webViewError);
+                    RunFallbackBrowser(server.BaseUrl, appTitle, webViewError);
                 }
 
                 return 0;
@@ -94,7 +112,7 @@ namespace DangjinTextbookLauncher
                 {
                     MessageBox.Show(
                         "e교과서를 시작하는 중 오류가 발생했습니다.\n\n" + ex.Message,
-                        AppTitle,
+                        appTitle,
                         MessageBoxButtons.OK,
                         MessageBoxIcon.Error
                     );
@@ -215,12 +233,12 @@ namespace DangjinTextbookLauncher
             }
         }
 
-        private static void RunFallbackBrowser(string baseUrl, Exception cause)
+        private static void RunFallbackBrowser(string baseUrl, string appTitle, Exception cause)
         {
             LaunchBrowserUrl(baseUrl);
 
             Form controlForm = new Form();
-            controlForm.Text = AppTitle;
+            controlForm.Text = appTitle;
             controlForm.ClientSize = new Size(420, 170);
             controlForm.FormBorderStyle = FormBorderStyle.FixedDialog;
             controlForm.MaximizeBox = false;
@@ -418,16 +436,19 @@ namespace DangjinTextbookLauncher
         internal EmbeddedHttpServer(int port)
         {
             Assembly asm = Assembly.GetExecutingAssembly();
-            Stream res = asm.GetManifestResourceStream("webroot.zip");
-            if (res == null)
+            _zipStream = TryReadOverlayZip(asm.Location);
+            if (_zipStream == null)
             {
-                throw new FileNotFoundException("Embedded resource 'webroot.zip' not found.");
+                Stream res = asm.GetManifestResourceStream("webroot.zip");
+                if (res == null)
+                {
+                    throw new FileNotFoundException("Embedded or overlay 'webroot.zip' package not found.");
+                }
+                _zipStream = new MemoryStream();
+                res.CopyTo(_zipStream);
+                res.Dispose();
+                _zipStream.Position = 0;
             }
-
-            _zipStream = new MemoryStream();
-            res.CopyTo(_zipStream);
-            res.Dispose();
-            _zipStream.Position = 0;
 
             _archive = new ZipArchive(_zipStream, ZipArchiveMode.Read, true);
             _entries = new Dictionary<string, ZipArchiveEntry>(StringComparer.OrdinalIgnoreCase);
@@ -443,6 +464,67 @@ namespace DangjinTextbookLauncher
 
             _cache = new ConcurrentDictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase);
             _listener = new TcpListener(IPAddress.Loopback, port);
+        }
+
+        private static MemoryStream TryReadOverlayZip(string exePath)
+        {
+            try
+            {
+                if (string.IsNullOrEmpty(exePath) || !File.Exists(exePath))
+                {
+                    return null;
+                }
+                using (FileStream fs = new FileStream(exePath, FileMode.Open, FileAccess.Read, FileShare.Read))
+                {
+                    if (fs.Length < 24)
+                    {
+                        return null;
+                    }
+                    fs.Seek(-24, SeekOrigin.End);
+                    byte[] footer = new byte[24];
+                    int footerRead = fs.Read(footer, 0, 24);
+                    if (footerRead != 24)
+                    {
+                        return null;
+                    }
+                    string magic = Encoding.ASCII.GetString(footer, 16, 8);
+                    if (magic != "DJTBEXE1")
+                    {
+                        return null;
+                    }
+
+                    ulong zipOffset = BitConverter.ToUInt64(footer, 0);
+                    ulong zipLength = BitConverter.ToUInt64(footer, 8);
+                    ulong dataLimit = (ulong)(fs.Length - 24);
+                    if (zipOffset == 0 || zipLength == 0 || zipOffset > dataLimit || zipLength > (dataLimit - zipOffset) || zipLength > (ulong)int.MaxValue)
+                    {
+                        return null;
+                    }
+
+                    fs.Seek((long)zipOffset, SeekOrigin.Begin);
+                    int remaining = (int)zipLength;
+                    MemoryStream ms = new MemoryStream(remaining);
+                    byte[] buffer = new byte[65536];
+                    while (remaining > 0)
+                    {
+                        int toRead = remaining < buffer.Length ? remaining : buffer.Length;
+                        int n = fs.Read(buffer, 0, toRead);
+                        if (n <= 0)
+                        {
+                            ms.Dispose();
+                            return null;
+                        }
+                        ms.Write(buffer, 0, n);
+                        remaining -= n;
+                    }
+                    ms.Position = 0;
+                    return ms;
+                }
+            }
+            catch
+            {
+                return null;
+            }
         }
 
         internal void Start()

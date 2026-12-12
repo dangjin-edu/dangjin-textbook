@@ -71,6 +71,7 @@ const el = {
   logoutBtn: document.getElementById('logoutBtn'),
   pdfUploadInput: document.getElementById('pdfUploadInput'),
   cloudSaveBtn: document.getElementById('cloudSaveBtn'),
+  exportExeBtn: document.getElementById('exportExeBtn'),
   exportJsonBtn: document.getElementById('exportJsonBtn'),
   importJsonInput: document.getElementById('importJsonInput'),
   resetDemoBtn: document.getElementById('resetDemoBtn'),
@@ -3224,6 +3225,48 @@ function exportJson() {
   showToast('버튼 배치 및 목차·페이지 구성 JSON을 저장했습니다.');
 }
 
+let isExportingExe = false;
+
+async function exportPortableExe() {
+  if (isExportingExe) return;
+  if (!state.pdfDoc && !state.pdfUrl) {
+    showToast('먼저 PDF 교과서를 열어 주세요.');
+    return;
+  }
+
+  isExportingExe = true;
+  if (el.exportExeBtn) {
+    el.exportExeBtn.disabled = true;
+    el.exportExeBtn.textContent = 'EXE 생성 중...';
+  }
+
+  try {
+    const { exportPortableExeZip } = await import('./desktop-exe/exe-exporter.js?v=20261212b');
+    const result = await exportPortableExeZip({
+      bookTitle: el.bookTitleInput.value || state.bookTitle,
+      pdfUrl: (el.pdfPathInput.value || state.pdfUrl || '').trim(),
+      pdfDoc: state.pdfDoc,
+      totalRawPages: state.totalRawPages,
+      activePages: state.activePages,
+      tocItems: state.tocItems,
+      hotspots: state.hotspots,
+      qrLinks: state.qrLinks,
+      onProgress: (msg) => showToast(msg)
+    });
+    const sizeMb = (result.zipSize / (1024 * 1024)).toFixed(2);
+    showToast(`${result.zipName} (${sizeMb} MB) 다운로드를 시작했습니다! 압축을 풀어 .exe 파일을 USB에 복사하세요.`);
+  } catch (err) {
+    console.error(err);
+    showToast(`EXE 출력 중 오류가 발생했습니다: ${err && err.message ? err.message : '알 수 없는 오류'}`);
+  } finally {
+    isExportingExe = false;
+    if (el.exportExeBtn) {
+      el.exportExeBtn.disabled = false;
+      el.exportExeBtn.textContent = 'EXE 출력';
+    }
+  }
+}
+
 async function importJson(file) {
   if (!file) return;
   try {
@@ -3572,6 +3615,9 @@ function bindEvents() {
   });
 
   el.exportJsonBtn.addEventListener('click', exportJson);
+  if (el.exportExeBtn) {
+    el.exportExeBtn.addEventListener('click', exportPortableExe);
+  }
   el.importJsonInput.addEventListener('change', (e) => {
     importJson(e.target.files[0]);
     e.target.value = '';

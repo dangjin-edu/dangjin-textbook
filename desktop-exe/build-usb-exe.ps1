@@ -1,6 +1,7 @@
 ﻿param(
     [string]$OutputName = "우리 고장 당진 e교과서.exe",
-    [string]$OfflineSnapshotPath = ""
+    [string]$OfflineSnapshotPath = "",
+    [switch]$StubOnly
 )
 
 $ErrorActionPreference = "Stop"
@@ -193,7 +194,104 @@ function Write-TextbookIcon {
     $icoMs.Dispose()
 }
 
-# 1. Build offline-data.json from Firestore (or provided snapshot file)
+# 1. Download & cache PDF.js and WebView2 NuGet
+$pdfMinJs = Join-Path $cacheDir "pdf.min.js"
+$pdfWorkerJs = Join-Path $cacheDir "pdf.worker.min.js"
+Ensure-Download "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js" $pdfMinJs
+Ensure-Download "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js" $pdfWorkerJs
+
+$vendorPdfJsDir = Join-Path $PSScriptRoot "vendor\pdfjs"
+New-Item -ItemType Directory -Path $vendorPdfJsDir -Force | Out-Null
+Copy-Item -LiteralPath $pdfMinJs -Destination (Join-Path $vendorPdfJsDir "pdf.min.js") -Force
+Copy-Item -LiteralPath $pdfWorkerJs -Destination (Join-Path $vendorPdfJsDir "pdf.worker.min.js") -Force
+
+$wv2Ver = "1.0.4370.26"
+$wv2Nupkg = Join-Path $cacheDir ("microsoft.web.webview2." + $wv2Ver + ".nupkg")
+Ensure-Download ("https://api.nuget.org/v3-flatcontainer/microsoft.web.webview2/" + $wv2Ver + "/microsoft.web.webview2." + $wv2Ver + ".nupkg") $wv2Nupkg
+
+$wv2ExtractDir = Join-Path $cacheDir ("wv2-" + $wv2Ver)
+$wv2CoreDll = Join-Path $wv2ExtractDir "Microsoft.Web.WebView2.Core.dll"
+$wv2WinFormsDll = Join-Path $wv2ExtractDir "Microsoft.Web.WebView2.WinForms.dll"
+$wv2LoaderX64 = Join-Path $wv2ExtractDir "WebView2Loader.x64.dll"
+$wv2LoaderX86 = Join-Path $wv2ExtractDir "WebView2Loader.x86.dll"
+
+if (-not ((Test-Path -LiteralPath $wv2CoreDll) -and (Test-Path -LiteralPath $wv2WinFormsDll) -and (Test-Path -LiteralPath $wv2LoaderX64) -and (Test-Path -LiteralPath $wv2LoaderX86))) {
+    New-Item -ItemType Directory -Path $wv2ExtractDir -Force | Out-Null
+    $nupkgZip = [System.IO.Compression.ZipFile]::OpenRead($wv2Nupkg)
+    try {
+        $extractTargets = @(
+            @{ Candidates = @("lib/net462/Microsoft.Web.WebView2.Core.dll", "lib/net45/Microsoft.Web.WebView2.Core.dll"); Dest = $wv2CoreDll },
+            @{ Candidates = @("lib/net462/Microsoft.Web.WebView2.WinForms.dll", "lib/net45/Microsoft.Web.WebView2.WinForms.dll"); Dest = $wv2WinFormsDll },
+            @{ Candidates = @("runtimes/win-x64/native/WebView2Loader.dll"); Dest = $wv2LoaderX64 },
+            @{ Candidates = @("runtimes/win-x86/native/WebView2Loader.dll"); Dest = $wv2LoaderX86 }
+        )
+        foreach ($t in $extractTargets) {
+            $entry = $null
+            foreach ($cand in $t.Candidates) {
+                $entry = $nupkgZip.GetEntry($cand)
+                if ($null -ne $entry) { break }
+            }
+            if ($null -eq $entry) {
+                throw ("Missing entry in WebView2 nupkg: " + ($t.Candidates -join ", "))
+            }
+            [System.IO.Compression.ZipFileExtensions]::ExtractToFile($entry, $t.Dest, $true)
+        }
+    } finally {
+        $nupkgZip.Dispose()
+    }
+}
+
+$icoPath = Join-Path $cacheDir "app.ico"
+Write-TextbookIcon -IcoPath $icoPath
+
+$csc = "C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
+if (-not (Test-Path -LiteralPath $csc)) {
+    throw "C# compiler not found at $csc"
+}
+$programCsPath = Join-Path $PSScriptRoot "Program.cs"
+
+if ($StubOnly) {
+    $stubOutPath = Join-Path $PSScriptRoot "launcher-stub.exe"
+    $stubRspPath = Join-Path $cacheDir "stub.rsp"
+    $stubLogPath = Join-Path $cacheDir "stub-csc.log"
+    $stubRspLines = @(
+        "/nologo",
+        "/target:winexe",
+        "/platform:anycpu",
+        "/optimize+",
+        "/utf8output",
+        "/out:`"$stubOutPath`"",
+        "/win32icon:`"$icoPath`"",
+        "/r:System.dll",
+        "/r:System.Core.dll",
+        "/r:System.Drawing.dll",
+        "/r:System.Windows.Forms.dll",
+        "/r:System.IO.Compression.dll",
+        "/r:System.IO.Compression.FileSystem.dll",
+        "/r:`"$wv2CoreDll`"",
+        "/r:`"$wv2WinFormsDll`"",
+        "/resource:`"$wv2CoreDll`",wv2_core.dll",
+        "/resource:`"$wv2WinFormsDll`",wv2_winforms.dll",
+        "/resource:`"$wv2LoaderX64`",wv2_loader_x64.dll",
+        "/resource:`"$wv2LoaderX86`",wv2_loader_x86.dll",
+        "`"$programCsPath`""
+    )
+    [System.IO.File]::WriteAllText($stubRspPath, ($stubRspLines -join "`r`n"), $utf8Bom)
+    Write-Host "Compiling launcher-stub.exe ..."
+    $stubProc = Start-Process -FilePath $csc -ArgumentList "@`"$stubRspPath`"" -Wait -NoNewWindow -PassThru -RedirectStandardOutput $stubLogPath
+    if (Test-Path -LiteralPath $stubLogPath) {
+        $stubLog = [System.IO.File]::ReadAllText($stubLogPath, [System.Text.Encoding]::UTF8)
+        if (-not [string]::IsNullOrWhiteSpace($stubLog)) { Write-Host $stubLog }
+    }
+    if ($stubProc.ExitCode -ne 0) {
+        throw "csc.exe (stub) failed with exit code $($stubProc.ExitCode)"
+    }
+    $stubInfo = Get-Item -LiteralPath $stubOutPath
+    Write-Host ("STUB BUILD SUCCESS: {0} ({1:N2} MB)" -f $stubInfo.FullName, ($stubInfo.Length / 1MB))
+    exit 0
+}
+
+# 2. Build offline-data.json from Firestore (or provided snapshot file)
 $offlineDataObj = $null
 if (-not [string]::IsNullOrWhiteSpace($OfflineSnapshotPath)) {
     Write-Host "Using provided offline snapshot: $OfflineSnapshotPath"
@@ -239,48 +337,6 @@ if ($dj.activePages[0] -isnot [int] -and $dj.activePages[0] -isnot [long]) {
 }
 Write-Host ("Snapshot verified: dangjin-2026 | hotspots={0} | toc={1} | activePages={2}" -f $dj.hotspots.Count, $dj.tocItems.Count, $dj.activePages.Count)
 
-# 2. Download & cache PDF.js and WebView2 NuGet
-$pdfMinJs = Join-Path $cacheDir "pdf.min.js"
-$pdfWorkerJs = Join-Path $cacheDir "pdf.worker.min.js"
-Ensure-Download "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js" $pdfMinJs
-Ensure-Download "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js" $pdfWorkerJs
-
-$wv2Ver = "1.0.4370.26"
-$wv2Nupkg = Join-Path $cacheDir ("microsoft.web.webview2." + $wv2Ver + ".nupkg")
-Ensure-Download ("https://api.nuget.org/v3-flatcontainer/microsoft.web.webview2/" + $wv2Ver + "/microsoft.web.webview2." + $wv2Ver + ".nupkg") $wv2Nupkg
-
-$wv2ExtractDir = Join-Path $cacheDir ("wv2-" + $wv2Ver)
-$wv2CoreDll = Join-Path $wv2ExtractDir "Microsoft.Web.WebView2.Core.dll"
-$wv2WinFormsDll = Join-Path $wv2ExtractDir "Microsoft.Web.WebView2.WinForms.dll"
-$wv2LoaderX64 = Join-Path $wv2ExtractDir "WebView2Loader.x64.dll"
-$wv2LoaderX86 = Join-Path $wv2ExtractDir "WebView2Loader.x86.dll"
-
-if (-not ((Test-Path -LiteralPath $wv2CoreDll) -and (Test-Path -LiteralPath $wv2WinFormsDll) -and (Test-Path -LiteralPath $wv2LoaderX64) -and (Test-Path -LiteralPath $wv2LoaderX86))) {
-    New-Item -ItemType Directory -Path $wv2ExtractDir -Force | Out-Null
-    $nupkgZip = [System.IO.Compression.ZipFile]::OpenRead($wv2Nupkg)
-    try {
-        $extractTargets = @(
-            @{ Candidates = @("lib/net462/Microsoft.Web.WebView2.Core.dll", "lib/net45/Microsoft.Web.WebView2.Core.dll"); Dest = $wv2CoreDll },
-            @{ Candidates = @("lib/net462/Microsoft.Web.WebView2.WinForms.dll", "lib/net45/Microsoft.Web.WebView2.WinForms.dll"); Dest = $wv2WinFormsDll },
-            @{ Candidates = @("runtimes/win-x64/native/WebView2Loader.dll"); Dest = $wv2LoaderX64 },
-            @{ Candidates = @("runtimes/win-x86/native/WebView2Loader.dll"); Dest = $wv2LoaderX86 }
-        )
-        foreach ($t in $extractTargets) {
-            $entry = $null
-            foreach ($cand in $t.Candidates) {
-                $entry = $nupkgZip.GetEntry($cand)
-                if ($null -ne $entry) { break }
-            }
-            if ($null -eq $entry) {
-                throw ("Missing entry in WebView2 nupkg: " + ($t.Candidates -join ", "))
-            }
-            [System.IO.Compression.ZipFileExtensions]::ExtractToFile($entry, $t.Dest, $true)
-        }
-    } finally {
-        $nupkgZip.Dispose()
-    }
-}
-
 # 3. Stage offline webroot (without modifying repo root files)
 if (Test-Path -LiteralPath $stageDir) {
     Remove-Item -LiteralPath $stageDir -Recurse -Force
@@ -308,6 +364,7 @@ $stageIndexPath = Join-Path $stageDir "index.html"
 $indexText = [System.IO.File]::ReadAllText($stageIndexPath, [System.Text.Encoding]::UTF8)
 $indexText = $indexText -replace "https://cdnjs\.cloudflare\.com/ajax/libs/pdf\.js/3\.11\.174/pdf\.min\.js", "./vendor/pdfjs/pdf.min.js"
 $indexText = [System.Text.RegularExpressions.Regex]::Replace($indexText, "(?im)^\s*<link[^>]+fonts\.(googleapis|gstatic)\.com[^>]*>\r?\n?", "")
+$indexText = [System.Text.RegularExpressions.Regex]::Replace($indexText, "(?im)^\s*<script[^>]+firebase-config\.js[^>]*></script>\r?\n?", "")
 $indexText = $indexText -replace "</head>", "  <style>#enterEditorBtn { display: none !important; }</style>`r`n</head>"
 [System.IO.File]::WriteAllText($stageIndexPath, $indexText, $utf8NoBom)
 
@@ -347,18 +404,8 @@ try {
     $zip.Dispose()
 }
 
-# 5. Generate textbook .ico
-$icoPath = Join-Path $cacheDir "app.ico"
-Write-TextbookIcon -IcoPath $icoPath
-
-# 6. Compile Program.cs into single portable EXE
-$csc = "C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
-if (-not (Test-Path -LiteralPath $csc)) {
-    throw "C# compiler not found at $csc"
-}
-
+# 5. Compile Program.cs into single portable EXE
 $outExePath = Join-Path $distDir $OutputName
-$programCsPath = Join-Path $PSScriptRoot "Program.cs"
 $rspPath = Join-Path $cacheDir "build.rsp"
 $cscLogPath = Join-Path $cacheDir "csc.log"
 

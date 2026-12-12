@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=20261209c" />
+  <link rel="stylesheet" href="styles.css?v=20261212b" />
   <!-- PDF.js (CDN) -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 </head>
@@ -58,6 +58,10 @@
 
           <button id="cloudSaveBtn" class="btn btn--cloud" type="button" title="편집 내용을 Firebase 클라우드에 저장">
             클라우드 저장
+          </button>
+
+          <button id="exportExeBtn" class="btn btn--exe" type="button" title="현재 교과서를 USB용 실행 파일(.exe 포함 .zip)로 출력">
+            EXE 출력
           </button>
 
           <button id="exportJsonBtn" class="btn btn--ghost" type="button" title="배치 데이터(JSON) 내보내기">
@@ -559,6 +563,6 @@
 
   <script src="firebase-config.js"></script>
   <script src="sample-data.js"></script>
-  <script type="module" src="app.js?v=20261212a"></script>
+  <script type="module" src="app.js?v=20261212b"></script>
 </body>
 </html>

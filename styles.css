@@ -343,6 +343,22 @@ body {
   border-color: #047857;
 }
 
+.btn--exe {
+  background: #4f46e5;
+  border-color: #4f46e5;
+  color: #fff;
+}
+
+.btn--exe:hover:not(:disabled) {
+  background: #4338ca;
+  border-color: #4338ca;
+}
+
+.btn--exe:disabled {
+  opacity: 0.65;
+  cursor: wait;
+}
+
 .cloud-badge {
   font-size: 11px;
   font-weight: 700;
